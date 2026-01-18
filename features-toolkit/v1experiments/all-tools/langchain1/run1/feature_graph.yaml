@@ -1,0 +1,40 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 4082
+        - - edge_count
+          - 4910
+  - - nodes
+    - - id: Agent orchestration with LangGraph for handling complex tasks
+        attributes:
+          type: feature
+        neighbors:
+        - id: agents\agent_toolkits\vectorstore\base.py
+          dege_type: feature_e
+        - id: agents\react\agent.py
+          dege_type: feature_e
+        - id: chains\mapreduce.py
+          dege_type: feature_e
+        - id: chains\api\base.py
+          dege_type: feature_e
+        - id: chains\constitutional_ai\base.py
+          dege_type: feature_e
+        - id: chains\llm_checker\base.py
+          dege_type: feature_e
+        - id: chains\llm_math\base.py
+          dege_type: feature_e
+        - id: chains\llm_summarization_checker\base.py
+          dege_type: feature_e
+        - id: chains\router\multi_prompt.py
+          dege_type: feature_e
+        - id: memory\summary.py
+          dege_type: feature_e
+        - id: _api\deprecation.py
+          dege_type: feature_e

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cluster Analysis Pack Chart</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        #chart {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .controls button {
+            margin: 0 10px;
+            padding: 8px 16px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .controls button:hover {
+            background: #0056b3;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            max-width: 300px;
+            z-index: 1000;
+        }
+        .tooltip h4 {
+            margin: 0 0 5px 0;
+            color: #ffd700;
+        }
+        .tooltip .term {
+            background: #444;
+            padding: 2px 6px;
+            margin: 2px;
+            border-radius: 3px;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Cluster Visualization</h1>
+        <div class="controls">
+            <button onclick="updateChart('size')">Size by Cluster Size</button>
+            <button onclick="updateChart('node_types')">Size by Node Type Count</button>
+        </div>
+        <div id="chart"></div>
+        <div class="tooltip" id="tooltip"></div>
+    </div>
+
+    <script>
+        // Sample cluster summary data in your format
+        let cluster_summary = null;
+
+        async function getData() {
+            
+            try {
+                const data = await window.pywebview.api.get_clusters();
+                cluster_summary = data;
+
+            } catch (error) {
+                console.log('Using fallback data for demonstration');
+            }
+
+            // Initialize the chart
+            updateChart('size');
+        }        
+
+        let currentMetric = 'size';
+        let svg, tooltip;
+
+        function transformDataForD3(cluster_data, metric) {
+            const children = [];
+            
+            Object.entries(cluster_data).forEach(([clusterId, clusterData]) => {
+                let value;
+                if (metric === 'size') {
+                    value = clusterData.size;
+                } else if (metric === 'node_types') {
+                    value = Object.keys(clusterData.node_types).length;
+                }
+                
+                children.push({
+                    name: clusterId.replace('cluster_', 'Cluster '),
+                    value: value,
+                    originalData: clusterData
+                });
+            });
+            
+            return {
+                name: "Clusters",
+                children: children
+            };
+        }
+
+        function createChart(data) {
+            // Clear previous chart
+            d3.select("#chart").selectAll("*").remove();
+            
+            // Specify the dimensions of the chart.
+            const width = 928;
+            const height = width;
+            const margin = 1;
+            
+            // Specify the number format for values.
+            const format = d3.format(",d");
+            
+            // Create the pack layout.
+            const pack = d3.pack()
+                .size([width - margin * 2, height - margin * 2])
+                .padding(3);
+            
+            // Compute the hierarchy from the JSON data
+            const root = pack(d3.hierarchy(data)
+                .sum(d => d.value)
+                .sort((a, b) => b.value - a.value));
+            
+            // Create the SVG container.
+            svg = d3.select("#chart")
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height)
+                .attr("viewBox", [-margin, -margin, width, height])
+                .attr("style", "width: 100%; height: auto; font: 10px sans-serif;")
+                .attr("text-anchor", "middle");
+            
+            // Color scale for clusters
+            const colorScale = d3.scaleOrdinal(d3.schemeCategory10);
+            
+            // Create tooltip
+            tooltip = d3.select("#tooltip");
+            
+            // Place each node according to the layout's x and y values.
+            const node = svg.append("g")
+                .selectAll()
+                .data(root.descendants())
+                .join("g")
+                .attr("transform", d => `translate(${d.x},${d.y})`);
+            
+            // Add circles with colors and interactivity
+            node.append("circle")
+                .attr("fill", d => {
+                    if (d.children) return "#fff";
+                    return colorScale(d.data.name);
+                })
+                .attr("stroke", d => d.children ? "#bbb" : colorScale(d.data.name))
+                .attr("stroke-width", d => d.children ? 1 : 2)
+                .attr("r", d => d.r)
+                .style("cursor", d => d.children ? "default" : "pointer")
+                .on("mouseover", function(event, d) {
+                    if (!d.children && d.data.originalData) {
+                        showTooltip(event, d.data);
+                    }
+                })
+                .on("mouseout", function() {
+                    hideTooltip();
+                })
+                .on("mousemove", function(event) {
+                    moveTooltip(event);
+                });
+            
+            // Add labels to leaf nodes
+            const text = node
+                .filter(d => !d.children && d.r > 15)
+                .append("text")
+                .attr("clip-path", d => `circle(${d.r})`);
+            
+            // Add cluster name
+            text.append("tspan")
+                .attr("x", 0)
+                .attr("y", "-0.5em")
+                .attr("font-weight", "bold")
+                .text(d => d.data.name);
+            
+            // Add value
+            text.append("tspan")
+                .attr("x", 0)
+                .attr("y", "0.5em")
+                .attr("fill-opacity", 0.7)
+                .text(d => {
+                    const metric = currentMetric === 'size' ? 'Size' : 'Types';
+                    return `${metric}: ${format(d.value)}`;
+                });
+            
+            // Add top term if space allows
+            text.filter(d => d.r > 25)
+                .append("tspan")
+                .attr("x", 0)
+                .attr("y", "1.5em")
+                .attr("fill-opacity", 0.6)
+                .attr("font-size", "8px")
+                .text(d => d.data.originalData.top_terms[0] || "");
+        }
+
+        function showTooltip(event, data) {
+            const nodeTypes = Object.entries(data.originalData.node_types)
+                .map(([type, count]) => `${type}: ${count}`)
+                .join(', ');
+            
+            const topTerms = data.originalData.top_terms
+                .map(term => `<span class="term">${term}</span>`)
+                .join(' ');
+            
+            const sampleNodes = data.originalData.nodes.slice(0, 5).join(', ') + 
+                (data.originalData.nodes.length > 5 ? '...' : '');
+            
+            tooltip.html(`
+                <h4>${data.name}</h4>
+                <div><strong>Size:</strong> ${data.originalData.size} nodes</div>
+                <div><strong>Node Types:</strong> ${nodeTypes}</div>
+                <div><strong>Top Terms:</strong></div>
+                <div>${topTerms}</div>
+                <div><strong>Sample Nodes:</strong> ${sampleNodes}</div>
+            `);
+            
+            tooltip.style("opacity", 1);
+            moveTooltip(event);
+        }
+
+        function moveTooltip(event) {
+            tooltip
+                .style("left", (event.pageX + 10) + "px")
+                .style("top", (event.pageY - 10) + "px");
+        }
+
+        function hideTooltip() {
+            tooltip.style("opacity", 0);
+        }
+
+        function updateChart(metric) {
+            currentMetric = metric;
+            
+            if (!cluster_summary){
+                getData();
+            }
+            
+            const transformedData = transformDataForD3(cluster_summary, metric);
+            createChart(transformedData);
+        }
+
+    </script>
+</body>
+</html>

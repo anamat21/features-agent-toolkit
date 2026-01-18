@@ -1,0 +1,26 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 4080
+        - - edge_count
+          - 4960
+  - - nodes
+    - - id: Real-time data augmentation
+        attributes:
+          type: feature
+        neighbors:
+        - id: agents\agent_toolkits\__init__.py
+          edge_type: feature_e
+        - id: indexes\prompts\entity_extraction.py
+          edge_type: feature_e
+        - id: memory\prompt.py
+          edge_type: feature_e
+        - id: utilities\__init__.py
+          edge_type: feature_e

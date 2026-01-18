@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Repo graph Visualization</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        #chart {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: grab;
+        }
+        #chart:active {
+            cursor: grabbing;
+        }
+        .controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .search-controls {
+            margin: 10px 0;
+        }
+        .search-controls input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            width: 250px;
+            margin-right: 10px;
+        }
+        .search-controls button {
+            padding: 8px 16px;
+            margin: 0 5px;
+            border: 1px solid #ddd;
+            background: #f9f9f9;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .search-controls button:hover {
+            background: #e9e9e9;
+        }
+        .search-controls button:disabled {
+            background: #f5f5f5;
+            color: #999;
+            cursor: not-allowed;
+        }
+        .zoom-controls {
+            margin: 10px 0;
+        }
+        .zoom-controls button {
+            padding: 8px 16px;
+            margin: 0 5px;
+            border: 1px solid #ddd;
+            background: #f9f9f9;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .zoom-controls button:hover {
+            background: #e9e9e9;
+        }
+        .search-results {
+            margin: 10px 0;
+            font-size: 14px;
+            color: #666;
+        }
+        .highlighted-node {
+            stroke: #ff4444 !important;
+            stroke-width: 3px !important;
+        }
+        .search-match {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 5px;
+            border-radius: 3px;
+            margin: 2px 0;
+        }
+        .legend {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            border-radius: 2px;
+        }
+        .info {
+            text-align: center;
+            color: #666;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Repo graph Visualization</h1>
+        <div class="controls">
+            <button onclick="getData()">Load data</button>
+            <div class="search-controls">
+                <input type="text" id="search-input" placeholder="Search for a node..." />
+                <button id="search-btn">Search</button>
+                <button id="clear-search">Clear</button>
+                <div id="search-results" class="search-results"></div>
+            </div>
+            <div class="zoom-controls">
+                <button id="zoom-in">Zoom In</button>
+                <button id="zoom-out">Zoom Out</button>
+                <button id="zoom-reset">Reset Zoom</button>
+            </div>
+            <div class="info">
+                Use mouse wheel to zoom, drag to pan, drag nodes to reposition
+            </div>
+        </div>
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #1f77b4;"></div>
+                <span>Feature</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #ff7f0e;"></div>
+                <span>Contains</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #2ca02c;"></div>
+                <span>Invokes</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #d62728;"></div>
+                <span>Inherits</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #9467bd;"></div>
+                <span>Imports</span>
+            </div>
+        </div>
+        <div id="chart"></div>
+    </div>
+
+    <script>
+        const drag = (simulation) => {
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+            
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+            
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+            
+            return d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended);
+        }
+
+        function linkArc(d) {
+            const r = Math.hypot(d.target.x - d.source.x, d.target.y - d.source.y);
+            return `
+                M${d.source.x},${d.source.y}
+                A${r},${r} 0 0,1 ${d.target.x},${d.target.y}
+            `;
+        }
+
+        async function getData() {
+            let suits = null;
+            
+            try {
+                const data = await window.pywebview.api.get_clusters();
+                suits = Array.from(data);
+    
+            } catch (error) {
+                console.log('Using fallback data for demonstration');
+            }
+
+            const width = 1200;
+            const height = 700;
+            const types = ["feature", "contains", "invokes", "inherits", "imports"];
+            const nodes = Array.from(new Set(suits.flatMap(l => [l.source, l.target])), id => ({id}));
+            const links = suits.map(d => Object.create(d));
+
+            // Color scheme for the 5 edge types
+            const color = d3.scaleOrdinal()
+                .domain(types)
+                .range(["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]);
+
+            const simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(0, 0))
+                .force("collision", d3.forceCollide().radius(30));
+
+            const svg = d3.select("#chart")
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height)
+                .attr("viewBox", [-width / 2, -height / 2, width, height])
+                .attr("style", "max-width: 100%; height: auto; font: 12px sans-serif;");
+
+            // Create zoom behavior
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 10])
+                .on("zoom", (event) => {
+                    container.attr("transform", event.transform);
+                });
+
+            svg.call(zoom);
+
+            // Create a container for all zoomable content
+            const container = svg.append("g");
+
+            // Per-type markers, as they don't inherit styles.
+            container.append("defs").selectAll("marker")
+                .data(types)
+                .join("marker")
+                .attr("id", d => `arrow-${d}`)
+                .attr("viewBox", "0 -5 10 10")
+                .attr("refX", 15)
+                .attr("refY", -0.5)
+                .attr("markerWidth", 6)
+                .attr("markerHeight", 6)
+                .attr("orient", "auto")
+                .append("path")
+                .attr("fill", color)
+                .attr("d", "M0,-5L10,0L0,5");
+
+            const link = container.append("g")
+                .attr("fill", "none")
+                .attr("stroke-width", 1.5)
+                .selectAll("path")
+                .data(links)
+                .join("path")
+                .attr("stroke", d => color(d.edge_type))
+                .attr("marker-end", d => `url(#arrow-${d.edge_type})`);
+
+            const node = container.append("g")
+                .attr("fill", "currentColor")
+                .attr("stroke-linecap", "round")
+                .attr("stroke-linejoin", "round")
+                .selectAll("g")
+                .data(nodes)
+                .join("g")
+                .call(drag(simulation));
+
+            node.append("circle")
+                .attr("stroke", "white")
+                .attr("stroke-width", 1.5)
+                .attr("r", 6)
+                .attr("fill", "#69b3a2");
+
+            node.append("text")
+                .attr("x", 8)
+                .attr("y", "0.31em")
+                .text(d => d.id)
+                .clone(true).lower()
+                .attr("fill", "none")
+                .attr("stroke", "white")
+                .attr("stroke-width", 3);
+
+            simulation.on("tick", () => {
+                link.attr("d", linkArc);
+                node.attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+
+            // Add interactivity
+            node.on("mouseover", function(event, d) {
+                d3.select(this).select("circle").attr("r", 8);
+                d3.select(this).select("text").style("font-weight", "bold");
+            }).on("mouseout", function(event, d) {
+                d3.select(this).select("circle").attr("r", 6);
+                d3.select(this).select("text").style("font-weight", "normal");
+            });
+
+            // Search functionality
+            let currentHighlighted = null;
+            
+            function searchNodes(query) {
+                const searchResults = document.getElementById('search-results');
+                
+                if (!query.trim()) {
+                    searchResults.innerHTML = '';
+                    clearHighlight();
+                    return;
+                }
+                
+                const matches = nodes.filter(node => 
+                    node.id.toLowerCase().includes(query.toLowerCase())
+                );
+                
+                if (matches.length === 0) {
+                    searchResults.innerHTML = '<div class="search-match">No matches found</div>';
+                    clearHighlight();
+                    return;
+                }
+                
+                // Display search results
+                if (matches.length === 1) {
+                    searchResults.innerHTML = `<div class="search-match">Found: ${matches[0].id}</div>`;
+                    zoomToNode(matches[0]);
+                } else {
+                    searchResults.innerHTML = `<div class="search-match">Found ${matches.length} matches: ${matches.map(m => m.id).join(', ')}</div>`;
+                    // Zoom to first match
+                    zoomToNode(matches[0]);
+                }
+            }
+            
+            function zoomToNode(nodeData) {
+                clearHighlight();
+                
+                // Find the node element
+                const nodeElement = node.filter(d => d.id === nodeData.id);
+                
+                // Highlight the node
+                nodeElement.select("circle").classed("highlighted-node", true);
+                currentHighlighted = nodeElement;
+                
+                // Calculate zoom transform to center on the node
+                const nodeX = nodeData.x || 0;
+                const nodeY = nodeData.y || 0;
+                const scale = 2; // Zoom level
+                
+                const transform = d3.zoomIdentity
+                    .translate(width / 2, height / 2)
+                    .scale(scale)
+                    .translate(-nodeX, -nodeY);
+                
+                svg.transition()
+                    .duration(750)
+                    .call(zoom.transform, transform);
+            }
+            
+            function clearHighlight() {
+                if (currentHighlighted) {
+                    currentHighlighted.select("circle").classed("highlighted-node", false);
+                    currentHighlighted = null;
+                }
+            }
+            
+            // Search event listeners
+            const searchInput = document.getElementById('search-input');
+            const searchBtn = document.getElementById('search-btn');
+            const clearBtn = document.getElementById('clear-search');
+            
+            searchBtn.addEventListener('click', () => {
+                searchNodes(searchInput.value);
+            });
+            
+            clearBtn.addEventListener('click', () => {
+                searchInput.value = '';
+                document.getElementById('search-results').innerHTML = '';
+                clearHighlight();
+            });
+            
+            searchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    searchNodes(searchInput.value);
+                }
+            });
+            
+            // Real-time search as user types (debounced)
+            let searchTimeout;
+            searchInput.addEventListener('input', (e) => {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(() => {
+                    searchNodes(e.target.value);
+                }, 300);
+            });
+
+            // Zoom control buttons
+            d3.select("#zoom-in").on("click", () => {
+                svg.transition().duration(300).call(zoom.scaleBy, 1.5);
+            });
+
+            d3.select("#zoom-out").on("click", () => {
+                svg.transition().duration(300).call(zoom.scaleBy, 1 / 1.5);
+            });
+
+            d3.select("#zoom-reset").on("click", () => {
+                svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity);
+                clearHighlight();
+            });
+
+            // Prevent drag when zooming
+            svg.on("dblclick.zoom", null);
+        }
+
+        getData();
+
+    </script>
+</body>
+</html>

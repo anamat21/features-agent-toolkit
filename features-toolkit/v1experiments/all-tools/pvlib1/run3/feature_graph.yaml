@@ -1,0 +1,18 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 959
+        - - edge_count
+          - 1335
+  - - nodes
+    - - id: Photovoltaic System Simulation
+        attributes:
+          type: feature
+        neighbors: []

@@ -1,0 +1,18 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 2597
+        - - edge_count
+          - 3470
+  - - nodes
+    - - id: Getting Started with CLI Commands
+        attributes:
+          type: feature
+        neighbors: []

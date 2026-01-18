@@ -1,0 +1,18 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 4083
+        - - edge_count
+          - 4953
+  - - nodes
+    - - id: Seamlessly connect language models to data sources for real-time data augmentation.
+        attributes:
+          type: feature
+        neighbors: []

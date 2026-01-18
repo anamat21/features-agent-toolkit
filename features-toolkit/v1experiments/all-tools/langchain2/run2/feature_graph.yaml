@@ -1,0 +1,18 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 4084
+        - - edge_count
+          - 4887
+  - - nodes
+    - - id: Debugging and performance evaluation with LangSmith
+        attributes:
+          type: feature
+        neighbors: []

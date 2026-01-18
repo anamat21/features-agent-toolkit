@@ -1,0 +1,18 @@
+!!python/object/apply:collections.OrderedDict
+- - - metadata
+    - !!python/object/apply:collections.OrderedDict
+      - - - type
+          - MultiDiGraph
+        - - directed
+          - true
+        - - multigraph
+          - true
+        - - node_count
+          - 4082
+        - - edge_count
+          - 4895
+  - - nodes
+    - - id: Integration with LangSmith for agent evaluation and observability
+        attributes:
+          type: feature
+        neighbors: []
